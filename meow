@@ -1,0 +1,305 @@
+-- ==============================================
+-- CHAOS[EVENT] - GRENADE 2 JUMP LAUNCH
+-- Launch forward when jumping with Grenade 2 equipped
+-- NO COOLDOWN - Spam jump to fly!
+-- ==============================================
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+-- Configuration
+local GRENADE_NAME = "Grenade 2"
+local LAUNCH_POWER = 90  -- Forward force
+local JUMP_BOOST = 70    -- Upward force
+local ENABLE_EFFECTS = true
+local GRENADE_EFFECTS = true  -- Add grenade-specific effects
+
+-- Variables
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local isGrenadeEquipped = false
+local currentGrenade = nil
+
+-- Function to check if Grenade 2 is equipped
+local function checkGrenadeEquipped()
+    if not character then return false end
+    
+    -- Check if any tool named "Grenade 2" is in character (means equipped)
+    for _, child in pairs(character:GetChildren()) do
+        if child.Name == GRENADE_NAME and child:IsA("Tool") then
+            currentGrenade = child
+            return true
+        end
+    end
+    
+    currentGrenade = nil
+    return false
+end
+
+-- Function to create grenade explosion effect
+local function createGrenadeEffect(position)
+    if not GRENADE_EFFECTS then return end
+    
+    -- Explosion effect
+    local explosion = Instance.new("Explosion")
+    explosion.Position = position
+    explosion.BlastPressure = 0
+    explosion.BlastRadius = 6
+    explosion.DestroyJointRadiusPercent = 0
+    explosion.ExplosionType = Enum.ExplosionType.NoCraters
+    explosion.Parent = workspace
+    
+    -- Smoke
+    local smoke = Instance.new("Smoke")
+    smoke.Size = 4
+    smoke.RiseVelocity = 5
+    smoke.Opacity = 0.6
+    smoke.Color = Color3.fromRGB(100, 100, 100)
+    smoke.Parent = explosion
+    
+    -- Sound
+    local sound = Instance.new("Sound")
+    sound.SoundId = "rbxassetid://911846833"  -- Boost sound
+    sound.Volume = 0.4
+    sound.Parent = explosion
+    sound:Play()
+    
+    -- Cleanup
+    game.Debris:AddItem(explosion, 1.5)
+    game.Debris:AddItem(sound, 2)
+end
+
+-- Function to launch player forward
+local function launchForward()
+    -- Check if grenade is equipped
+    isGrenadeEquipped = checkGrenadeEquipped()
+    if not isGrenadeEquipped then return end
+    
+    -- Get character references
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not rootPart or not humanoid or humanoid.Health <= 0 then return end
+    
+    -- Calculate launch direction
+    local lookVector = rootPart.CFrame.LookVector
+    
+    -- Apply launch velocity (NO COOLDOWN - can spam!)
+    rootPart.Velocity = Vector3.new(
+        lookVector.X * LAUNCH_POWER,
+        JUMP_BOOST,
+        lookVector.Z * LAUNCH_POWER
+    )
+    
+    -- Effects
+    if ENABLE_EFFECTS then
+        -- Grenade explosion effect at feet
+        createGrenadeEffect(rootPart.Position - Vector3.new(0, 3, 0))
+        
+        -- Particles trail
+        local particles = Instance.new("ParticleEmitter")
+        particles.Texture = "rbxassetid://243098098"
+        particles.Size = NumberSequence.new(0.4)
+        particles.Lifetime = NumberRange.new(0.3)
+        particles.Rate = 50
+        particles.Speed = NumberRange.new(8, 15)
+        particles.VelocitySpread = 90
+        particles.Parent = rootPart
+        game.Debris:AddItem(particles, 0.4)
+        
+        -- Make grenade flash
+        if currentGrenade then
+            local handle = currentGrenade:FindFirstChild("Handle")
+            if handle then
+                local originalColor = handle.Color
+                handle.Color = Color3.fromRGB(255, 100, 100)
+                task.delay(0.1, function()
+                    if handle then
+                        handle.Color = originalColor
+                    end
+                end)
+            end
+        end
+    end
+end
+
+-- Set up jump detection
+local function setupJumpDetection()
+    -- Method 1: Humanoid state change (most reliable)
+    humanoid.StateChanged:Connect(function(oldState, newState)
+        if newState == Enum.HumanoidStateType.Jumping then
+            -- NO DELAY - launch immediately
+            launchForward()
+        end
+    end)
+    
+    -- Method 2: Jump input as backup
+    UserInputService.JumpRequest:Connect(function()
+        -- NO DELAY - launch immediately
+        launchForward()
+    end)
+end
+
+-- Create HUD indicator
+local function createHUD()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "GrenadeJumpHUD"
+    screenGui.Parent = player:WaitForChild("PlayerGui")
+    
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 250, 0, 40)
+    frame.Position = UDim2.new(0.5, -125, 0.92, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    frame.BackgroundTransparency = 0.3
+    frame.BorderSizePixel = 0
+    frame.Parent = screenGui
+    
+    local gradient = Instance.new("UIGradient")
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 50, 50)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 0, 0))
+    })
+    gradient.Rotation = 90
+    gradient.Parent = frame
+    
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = "💣 GRENADE 2 JUMP BOOST 💣"
+    label.TextColor3 = Color3.fromRGB(255, 255, 200)
+    label.TextSize = 16
+    label.Font = Enum.Font.GothamBold
+    label.Parent = frame
+    
+    local status = Instance.new("TextLabel")
+    status.Size = UDim2.new(1, 0, 0.5, 0)
+    status.Position = UDim2.new(0, 0, 0.5, 0)
+    status.BackgroundTransparency = 1
+    status.Text = "Equip Grenade 2 → Jump to launch!"
+    status.TextColor3 = Color3.fromRGB(200, 255, 200)
+    status.TextSize = 12
+    status.Font = Enum.Font.Gotham
+    status.Parent = frame
+    
+    return screenGui
+end
+
+-- Monitor for Grenade 2
+local function monitorGrenade()
+    -- Check backpack for Grenade 2
+    player.Backpack.ChildAdded:Connect(function(child)
+        if child.Name == GRENADE_NAME then
+            print("[✓] Grenade 2 found in backpack")
+        end
+    end)
+    
+    -- Check when grenade is equipped/unequipped
+    character.ChildAdded:Connect(function(child)
+        if child.Name == GRENADE_NAME and child:IsA("Tool") then
+            currentGrenade = child
+            isGrenadeEquipped = true
+            print("[✓] Grenade 2 equipped - Jump boost ACTIVE")
+            
+            -- Update HUD
+            local hud = player.PlayerGui:FindFirstChild("GrenadeJumpHUD")
+            if hud then
+                local frame = hud:FindFirstChild("Frame")
+                if frame then
+                    frame.BackgroundColor3 = Color3.fromRGB(0, 50, 0)
+                end
+            end
+        end
+    end)
+    
+    character.ChildRemoved:Connect(function(child)
+        if child.Name == GRENADE_NAME and child:IsA("Tool") then
+            isGrenadeEquipped = false
+            currentGrenade = nil
+            print("[!] Grenade 2 unequipped - Jump boost INACTIVE")
+            
+            -- Update HUD
+            local hud = player.PlayerGui:FindFirstChild("GrenadeJumpHUD")
+            if hud then
+                local frame = hud:FindFirstChild("Frame")
+                if frame then
+                    frame.BackgroundColor3 = Color3.fromRGB(50, 0, 0)
+                end
+            end
+        end
+    end)
+end
+
+-- Main execution
+print("===============================================")
+print("CHAOS[EVENT] - GRENADE 2 JUMP LAUNCH (NO COOLDOWN)")
+print("===============================================")
+print("Requirements:")
+print("1. Find Grenade 2 in the game")
+print("2. Equip Grenade 2")
+print("3. Press SPACE to jump and launch forward")
+print("")
+print("NO COOLDOWN - Spam jump to fly across the map!")
+print("===============================================")
+
+-- Initial setup
+setupJumpDetection()
+createHUD()
+monitorGrenade()
+
+-- Handle character respawns
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    humanoid = newChar:WaitForChild("Humanoid")
+    
+    task.wait(0.5)  -- Wait for character to load
+    
+    -- Re-setup jump detection
+    setupJumpDetection()
+    isGrenadeEquipped = false
+    currentGrenade = nil
+    
+    print("[✓] Character loaded - Waiting for Grenade 2...")
+end)
+
+-- Add speed control hotkeys
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    -- Increase launch power
+    if input.KeyCode == Enum.KeyCode.Equals then
+        LAUNCH_POWER = LAUNCH_POWER + 10
+        JUMP_BOOST = JUMP_BOOST + 5
+        print("[↑] Launch power increased: " .. LAUNCH_POWER)
+    end
+    
+    -- Decrease launch power
+    if input.KeyCode == Enum.KeyCode.Minus then
+        LAUNCH_POWER = math.max(30, LAUNCH_POWER - 10)
+        JUMP_BOOST = math.max(30, JUMP_BOOST - 5)
+        print("[↓] Launch power decreased: " .. LAUNCH_POWER)
+    end
+    
+    -- Manual launch with F key
+    if input.KeyCode == Enum.KeyCode.F then
+        launchForward()
+    end
+    
+    -- Toggle effects with T
+    if input.KeyCode == Enum.KeyCode.T then
+        ENABLE_EFFECTS = not ENABLE_EFFECTS
+        print("[⚙] Effects: " .. (ENABLE_EFFECTS and "ON" or "OFF"))
+    end
+end)
+
+-- Keep script running
+while true do
+    task.wait(0.1)
+    
+    -- Continuous check for grenade
+    isGrenadeEquipped = checkGrenadeEquipped()
+    
+    -- Optional: Auto-jump when holding Space with grenade equipped
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) and isGrenadeEquipped then
+        -- You could add continuous boost here, but might be too OP
+    end
+end
